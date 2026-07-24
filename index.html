@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PPHN Vent Challenge</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM (Development versions for standalone HTML) -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel for in-browser JSX compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Basic animations to mimic the react app classes */
+        @keyframes bounce {
+            0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+            50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); }
+        }
+        .animate-bounce { animation: bounce 1s infinite; }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+        .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .zoom-in { animation: zoomIn 0.5s ease-out; }
+        @keyframes zoomIn { from { transform: scale(0.95); } to { transform: scale(1); } }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Custom Icon components since we can't easily import the lucide-react components directly in this setup
+        // We will render placeholder SVGs or text if needed, but for better visual fidelity in a standalone file,
+        // we'll rely on lucide.createIcons() running after render.
+        
+        const SCENARIOS = [
+          {
+            id: 1,
+            title: "Scenario 1: Refractory Hypoxemia",
+            description: "A term neonate with PPHN on HFOV. Pre-ductal SpO2 is 82%, Post-ductal is 70%. Heart rate is stable.",
+            abg: "pH 7.32 / pCO2 48 / pO2 42 / HCO3 24 / BE -2",
+            parameter: "MAP",
+            correctDirection: "increase",
+            correctValue: 2,
+            rationale: "With pO2 of 42 on PPHN protocols, lung recruitment is insufficient. Increase MAP by 2 cmH2O to improve oxygenation."
+          },
+          {
+            id: 2,
+            title: "Scenario 2: Hyperoxia Risk",
+            description: "The infant has stabilized. SpO2 is 100% pre-ductal. We need to avoid oxidative stress and lung injury.",
+            abg: "pH 7.45 / pCO2 35 / pO2 110 / HCO3 24 / BE +1",
+            parameter: "FiO2",
+            correctDirection: "decrease",
+            correctValue: 5,
+            rationale: "A pO2 of 110 is too high for a neonate. Decrease FiO2 by 5% to target SpO2 92-97%."
+          },
+          {
+            id: 3,
+            title: "Scenario 3: Severe Respiratory Acidosis",
+            description: "The baby is 'fighting' the vent. Chest wiggle is diminished.",
+            abg: "pH 7.18 / pCO2 68 / pO2 55 / HCO3 22 / BE -5",
+            parameter: "Amplitude/Delta-P",
+            correctDirection: "increase",
+            correctValue: 4,
+            rationale: "Significant hypercarbia (pCO2 68) requires increased ventilation. Increase Amplitude/Delta-P by 4 points to improve CO2 clearance."
+          },
+          {
+            id: 4,
+            title: "Scenario 4: Overdistension Suspected",
+            description: "Blood pressure is dropping, and the heart shadow looks small on X-ray. pO2 is excellent.",
+            abg: "pH 7.42 / pCO2 38 / pO2 95 / HCO3 24 / BE 0",
+            parameter: "MAP",
+            correctDirection: "decrease",
+            correctValue: 1,
+            rationale: "Signs of overdistension affecting venous return. Decrease MAP by 1 cmH2O cautiously."
+          },
+          {
+            id: 5,
+            title: "Scenario 5: Mild Hypoxia",
+            description: "Stable but drifting below targets. SpO2 is 89% consistently.",
+            abg: "pH 7.35 / pCO2 45 / pO2 52 / HCO3 23 / BE -1",
+            parameter: "FiO2",
+            correctDirection: "increase",
+            correctValue: 3,
+            rationale: "The pO2 is slightly below the target of 55-80 mmHg for PPHN. Increase FiO2 by 3%."
+          }
+        ];
+
+        const App = () => {
+          const [currentStep, setCurrentStep] = useState(0); 
+          const [scenarioIndex, setScenarioIndex] = useState(0);
+          const [userAnswers, setUserAnswers] = useState([]);
+          const [lockCode, setLockCode] = useState(['0', '0', '0', '0', '0']);
+          const [unlocked, setUnlocked] = useState(false);
+          const [feedback, setFeedback] = useState(null);
+
+          // Effect to initialize Lucide icons after rendering
+          useEffect(() => {
+              if (window.lucide) {
+                  window.lucide.createIcons();
+              }
+          });
+
+          const handleScenarioSubmit = (direction, value) => {
+            const scenario = SCENARIOS[scenarioIndex];
+            const isCorrect = direction === scenario.correctDirection && parseInt(value) === scenario.correctValue;
+            
+            if (isCorrect) {
+              setFeedback({ type: 'success', message: `Correct! ${scenario.rationale}` });
+              const newAnswers = [...userAnswers];
+              newAnswers[scenarioIndex] = scenario.correctValue;
+              setUserAnswers(newAnswers);
+            } else {
+              setFeedback({ type: 'error', message: "That's not quite right. Review PPHN management guidelines and try again." });
+            }
+          };
+
+          const nextScenario = () => {
+            setFeedback(null);
+            if (scenarioIndex < SCENARIOS.length - 1) {
+              setScenarioIndex(scenarioIndex + 1);
+            } else {
+              setCurrentStep(2);
+            }
+          };
+
+          const checkLock = () => {
+            const enteredCode = lockCode.join('');
+            const actualCode = SCENARIOS.map(s => s.correctValue).join('');
+            
+            if (enteredCode === actualCode) {
+              setUnlocked(true);
+            } else {
+              setFeedback({ type: 'error', message: "The lock won't budge. Ensure your combination matches the points adjusted in order." });
+            }
+          };
+
+          const updateDigit = (index, delta) => {
+            const newCode = [...lockCode];
+            let val = parseInt(newCode[index]);
+            val = (val + delta + 10) % 10;
+            newCode[index] = val.toString();
+            setLockCode(newCode);
+          };
+
+          return (
+            <div className="min-h-screen p-4 md:p-8 font-sans text-slate-800">
+              <div className="max-w-3xl mx-auto">
+                {/* Header */}
+                <header className="mb-8 text-center">
+                  <div className="inline-flex items-center justify-center p-3 bg-blue-600 rounded-full mb-4">
+                    <i data-lucide="stethoscope" className="text-white w-8 h-8"></i>
+                  </div>
+                  <h1 className="text-3xl font-bold text-slate-900">PPHN Fellow Challenge</h1>
+                  <p className="text-slate-600 mt-2 text-lg">Master Ventilator Management to Unlock the Secret</p>
+                </header>
+
+                {/* Introduction */}
+                {currentStep === 0 && (
+                  <div className="bg-white rounded-2xl shadow-xl p-8 border border-slate-200">
+                    <h2 className="text-xl font-semibold mb-4">The Mission</h2>
+                    <p className="mb-4 leading-relaxed">
+                      As the attending neonatologist, you must guide the fellow through 5 critical Arterial Blood Gas (ABG) scenarios for a neonate with Persistent Pulmonary Hypertension (PPHN).
+                    </p>
+                    <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6">
+                      <p className="text-sm text-blue-800 italic">
+                        "Management involves optimizing recruitment (MAP) and oxygenation (FiO2) while balancing the risks of barotrauma and oxidative stress."
+                      </p>
+                    </div>
+                    <button 
+                      onClick={() => setCurrentStep(1)}
+                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2"
+                    >
+                      Start Clinical Rounds <i data-lucide="wind" className="w-5 h-5"></i>
+                    </button>
+                  </div>
+                )}
+
+                {/* Scenarios */}
+                {currentStep === 1 && (
+                  <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+                    <div className="bg-slate-900 p-4 flex justify-between items-center">
+                      <span className="text-slate-400 text-sm font-medium uppercase tracking-wider">Round {scenarioIndex + 1} of 5</span>
+                      <div className="flex gap-1">
+                        {SCENARIOS.map((_, i) => (
+                          <div key={i} className={`h-1.5 w-8 rounded-full ${i <= scenarioIndex ? 'bg-blue-500' : 'bg-slate-700'}`} />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-8">
+                      <h2 className="text-2xl font-bold mb-2">{SCENARIOS[scenarioIndex].title}</h2>
+                      <p className="text-slate-600 mb-6">{SCENARIOS[scenarioIndex].description}</p>
+
+                      <div className="bg-slate-100 rounded-xl p-6 mb-8 border-2 border-slate-200 flex flex-col items-center">
+                        <span className="text-xs font-bold text-slate-400 mb-2 uppercase">ABG Results</span>
+                        <p className="text-2xl font-mono font-bold text-blue-900 tracking-tight text-center">
+                          {SCENARIOS[scenarioIndex].abg}
+                        </p>
+                      </div>
+
+                      {!feedback ? (
+                        <div className="space-y-6">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <button 
+                              onClick={() => handleScenarioSubmit('increase', SCENARIOS[scenarioIndex].correctValue)}
+                              className="group flex flex-col items-center p-6 border-2 border-slate-200 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all"
+                            >
+                              <i data-lucide="chevron-up" className="w-8 h-8 text-green-500 group-hover:scale-110 transition-transform"></i>
+                              <span className="font-bold mt-2">Increase {SCENARIOS[scenarioIndex].parameter}</span>
+                              <span className="text-sm text-slate-500">by {SCENARIOS[scenarioIndex].correctValue} pts</span>
+                            </button>
+                            <button 
+                              onClick={() => handleScenarioSubmit('decrease', SCENARIOS[scenarioIndex].correctValue)}
+                              className="group flex flex-col items-center p-6 border-2 border-slate-200 rounded-xl hover:border-red-500 hover:bg-red-50 transition-all"
+                            >
+                              <i data-lucide="chevron-down" className="w-8 h-8 text-red-500 group-hover:scale-110 transition-transform"></i>
+                              <span className="font-bold mt-2">Decrease {SCENARIOS[scenarioIndex].parameter}</span>
+                              <span className="text-sm text-slate-500">by {SCENARIOS[scenarioIndex].correctValue} pts</span>
+                            </button>
+                          </div>
+                          <div className="text-center text-xs text-slate-400 italic">
+                            Note: Adjustments should be precise for PPHN stability.
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={`p-6 rounded-xl mb-6 ${feedback.type === 'success' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                          <div className="flex items-start gap-4">
+                            {feedback.type === 'success' ? 
+                              <i data-lucide="check-circle-2" className="w-6 h-6 text-green-600 shrink-0 mt-1"></i> : 
+                              <i data-lucide="alert-circle" className="w-6 h-6 text-red-600 shrink-0 mt-1"></i>
+                            }
+                            <div>
+                              <h3 className={`font-bold ${feedback.type === 'success' ? 'text-green-800' : 'text-red-800'}`}>
+                                {feedback.type === 'success' ? 'Excellent Management' : 'Adjustment Error'}
+                              </h3>
+                              <p className={`mt-1 ${feedback.type === 'success' ? 'text-green-700' : 'text-red-700'}`}>
+                                {feedback.message}
+                              </p>
+                            </div>
+                          </div>
+                          
+                          {feedback.type === 'success' ? (
+                            <button 
+                              onClick={nextScenario}
+                              className="mt-6 w-full bg-green-600 text-white font-bold py-3 rounded-lg hover:bg-green-700 transition-colors"
+                            >
+                              {scenarioIndex === SCENARIOS.length - 1 ? 'Go to Combination Lock' : 'Next Scenario'}
+                            </button>
+                          ) : (
+                            <button 
+                              onClick={() => setFeedback(null)}
+                              className="mt-6 w-full bg-slate-800 text-white font-bold py-3 rounded-lg hover:bg-slate-900 transition-colors"
+                            >
+                              Re-evaluate
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Lock Section */}
+                {currentStep === 2 && !unlocked && (
+                  <div className="bg-white rounded-2xl shadow-xl p-8 border border-slate-200 text-center">
+                    <div className="inline-block p-4 bg-yellow-100 rounded-full mb-6">
+                      <i data-lucide="lock" className="w-10 h-10 text-yellow-600"></i>
+                    </div>
+                    <h2 className="text-2xl font-bold mb-2">The Combination Lock</h2>
+                    <p className="text-slate-600 mb-8">
+                      Enter the <span className="font-bold text-blue-600">points</span> you changed for each scenario (1st digit = Scenario 1, etc.) to unlock the chest.
+                    </p>
+
+                    <div className="flex justify-center gap-2 md:gap-4 mb-10">
+                      {lockCode.map((digit, idx) => (
+                        <div key={idx} className="flex flex-col items-center">
+                          <button onClick={() => updateDigit(idx, 1)} className="p-2 hover:bg-slate-100 rounded-t-lg border-x border-t border-slate-200">
+                            <i data-lucide="chevron-up" className="w-6 h-6"></i>
+                          </button>
+                          <div className="w-12 h-16 bg-slate-900 text-white text-3xl font-bold flex items-center justify-center border-x border-slate-700">
+                            {digit}
+                          </div>
+                          <button onClick={() => updateDigit(idx, -1)} className="p-2 hover:bg-slate-100 rounded-b-lg border-x border-b border-slate-200">
+                            <i data-lucide="chevron-down" className="w-6 h-6"></i>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    {feedback && feedback.type === 'error' && (
+                      <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3 text-red-700 justify-center">
+                        <i data-lucide="alert-circle" className="w-5 h-5"></i>
+                        {feedback.message}
+                      </div>
+                    )}
+
+                    <button 
+                      onClick={checkLock}
+                      className="w-full bg-slate-900 text-white font-bold py-4 rounded-xl hover:bg-black transition-all flex items-center justify-center gap-2"
+                    >
+                      Attempt to Open <i data-lucide="unlock" className="w-5 h-5"></i>
+                    </button>
+                    
+                    <button 
+                      onClick={() => {
+                        setScenarioIndex(0);
+                        setCurrentStep(1);
+                        setFeedback(null);
+                      }}
+                      className="mt-4 text-slate-500 hover:text-blue-600 text-sm flex items-center justify-center gap-1 mx-auto"
+                    >
+                      <i data-lucide="refresh-ccw" className="w-3 h-3"></i> Review Scenarios
+                    </button>
+                  </div>
+                )}
+
+                {/* Final Reveal */}
+                {unlocked && (
+                  <div className="bg-white rounded-2xl shadow-2xl p-12 border-4 border-green-500 text-center fade-in zoom-in">
+                    <div className="flex justify-center mb-6">
+                      <div className="relative">
+                        <i data-lucide="trophy" className="w-24 h-24 text-yellow-500 animate-bounce block"></i>
+                        <div className="absolute inset-0 bg-yellow-400 blur-2xl opacity-20 -z-10 animate-pulse"></div>
+                      </div>
+                    </div>
+                    
+                    <h2 className="text-3xl font-black text-slate-900 mb-4">CONGRATULATIONS!</h2>
+                    <p className="text-xl text-slate-600 mb-8">
+                      You've demonstrated expert neonatal HFOV management skills.
+                    </p>
+                    
+                    <div className="inline-block bg-slate-50 p-8 rounded-3xl border-2 border-dashed border-slate-300">
+                      <span className="text-xs font-bold text-slate-400 uppercase tracking-widest block mb-2">The Hidden Letter is:</span>
+                      <div className="text-9xl font-black text-blue-600 select-none drop-shadow-sm">S</div>
+                    </div>
+
+                    <p className="mt-8 text-slate-500 font-medium">
+                      "Congratulations! You have uncovered the letter S"
+                    </p>
+                    
+                    <button 
+                      onClick={() => window.location.reload()}
+                      className="mt-12 text-slate-400 hover:text-slate-600 flex items-center justify-center gap-2 mx-auto transition-colors"
+                    >
+                      <i data-lucide="refresh-ccw" className="w-4 h-4"></i> Start Over
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
